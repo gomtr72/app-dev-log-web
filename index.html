@@ -1,0 +1,553 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>앱 개발 기록 대시보드</title>
+<style>
+  :root {
+    color-scheme: light;
+    --page: #f9f9f9; --surface: #ffffff; --ink: #191919; --ink-2: #666666;
+    --grid: #e7e7e7; --axis: #c2c2c2; --ring: rgba(11,11,11,0.10);
+    --series-1: #257de0; --chip: #f1f1f1; --hover: rgba(11,11,11,0.04);
+    --h0: #efefef; --h1: #b6d5f8; --h2: #6aabf1; --h3: #257de0; --h4: #0f4a96;
+    --good-text: #006c10;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      color-scheme: dark;
+      --page: #0b0b0b; --surface: #191919; --ink: #efefef; --ink-2: #9c9c9c;
+      --grid: #303030; --axis: #474747; --ring: rgba(255,255,255,0.10);
+      --series-1: #338ced; --chip: #262626; --hover: rgba(255,255,255,0.05);
+      --h0: #262626; --h1: #0f4a96; --h2: #1b64be; --h3: #338ced; --h4: #84b9f3;
+      --good-text: #53c556;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--page); color: var(--ink);
+         font: 15px/1.55 system-ui, -apple-system, "Segoe UI", "Malgun Gothic", sans-serif; }
+  .wrap { max-width: 1180px; margin: 0 auto; padding: 28px 20px 60px; }
+  header { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 8px 20px; margin-bottom: 20px; }
+  h1 { font-size: 24px; margin: 0; letter-spacing: -0.01em; }
+  .sub { color: var(--ink-2); font-size: 13px; }
+  h2 { font-size: 16px; margin: 0 0 12px; }
+  .card { background: var(--surface); border: 1px solid var(--ring); border-radius: 12px; padding: 18px; }
+  a { color: var(--series-1); text-decoration: none; }
+  a:hover { text-decoration: underline; }
+  code { font-family: ui-monospace, Consolas, monospace; font-size: 0.9em; background: var(--chip); padding: 1px 5px; border-radius: 4px; }
+
+  /* 요약 숫자 */
+  .tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px; margin-bottom: 16px; }
+  .tile .label { color: var(--ink-2); font-size: 13px; }
+  .tile .value { font-size: 30px; font-weight: 650; margin-top: 2px; }
+  .tile .note { color: var(--ink-2); font-size: 12px; }
+
+  /* 필터 */
+  .filters { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin: 22px 0 14px; }
+  .seg { display: inline-flex; background: var(--chip); border-radius: 8px; padding: 3px; }
+  .seg button { border: 0; background: transparent; color: var(--ink-2); font: inherit; font-size: 13px; padding: 5px 11px; border-radius: 6px; cursor: pointer; }
+  .seg button[aria-pressed="true"] { background: var(--surface); color: var(--ink); font-weight: 600; box-shadow: 0 0 0 1px var(--ring); }
+  select, input[type=search] { font: inherit; font-size: 13px; color: var(--ink); background: var(--surface); border: 1px solid var(--ring); border-radius: 8px; padding: 6px 10px; }
+  input[type=search] { min-width: 200px; flex: 1; max-width: 320px; }
+
+  /* 활동 히트맵 */
+  .heat-head { display: flex; justify-content: space-between; align-items: baseline; flex-wrap: wrap; gap: 8px; }
+  .heat-scroll { overflow-x: auto; }
+  .heat { display: grid; gap: 3px; align-items: center; margin-top: 8px; min-width: max-content; }
+  .heat .rowname { position: sticky; left: 0; z-index: 1; background: var(--surface); align-self: stretch; display: flex; align-items: center;
+                   font-size: 13px; padding-right: 12px; white-space: nowrap; max-width: 220px; overflow: hidden; text-overflow: ellipsis; cursor: pointer; }
+  .heat .rowname:hover { color: var(--series-1); }
+  .heat .cell { width: 13px; height: 13px; border-radius: 3px; background: var(--h0); }
+  .heat .axis { font-size: 11px; color: var(--ink-2); height: 14px; white-space: nowrap; overflow: visible; }
+  .legend { display: flex; align-items: center; gap: 4px; font-size: 12px; color: var(--ink-2); }
+  .legend .cell { width: 11px; height: 11px; border-radius: 3px; display: inline-block; }
+  .linkbtn { border: 0; background: none; color: var(--series-1); font: inherit; font-size: 13px; cursor: pointer; padding: 0; }
+  table.data { border-collapse: collapse; width: 100%; font-size: 13px; margin-top: 10px; }
+  table.data th, table.data td { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--grid); }
+  table.data td.num { text-align: right; font-variant-numeric: tabular-nums; }
+
+  /* 앱 카드 */
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(330px, 1fr)); gap: 14px; margin-top: 16px; }
+  .app { display: flex; flex-direction: column; gap: 10px; cursor: pointer; transition: box-shadow .15s; }
+  .app:hover, .app:focus-visible { box-shadow: 0 0 0 2px var(--series-1); outline: none; }
+  .app .top { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; }
+  .app h3 { font-size: 17px; margin: 0; line-height: 1.35; }
+  .app .summary { color: var(--ink-2); font-size: 13.5px; margin: 0; }
+  .chip { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; background: var(--chip); border-radius: 999px; padding: 2px 9px; white-space: nowrap; }
+  .chips { display: flex; flex-wrap: wrap; gap: 5px; }
+  .meta { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 12.5px; color: var(--ink-2); }
+  .meta b { color: var(--ink); font-weight: 600; }
+  .bar { height: 8px; background: var(--grid); border-radius: 4px; overflow: hidden; }
+  .bar > span { display: block; height: 100%; background: var(--series-1); border-radius: 4px; }
+  .prog-label { display: flex; justify-content: space-between; font-size: 12.5px; color: var(--ink-2); margin-bottom: 4px; }
+  .next { margin: 0; padding-left: 18px; font-size: 13.5px; }
+  .next li { margin: 2px 0; }
+  .muted { color: var(--ink-2); font-size: 13px; }
+  .stale { color: var(--ink-2); }
+
+  /* 상세 패널 */
+  dialog { border: 0; padding: 0; width: min(760px, 94vw); max-height: 88vh; border-radius: 14px; background: var(--surface); color: var(--ink); box-shadow: 0 20px 60px rgba(0,0,0,.35); }
+  dialog::backdrop { background: rgba(0,0,0,.4); }
+  .dlg-head { position: sticky; top: 0; background: var(--surface); padding: 20px 22px 12px; border-bottom: 1px solid var(--grid); display: flex; justify-content: space-between; gap: 12px; }
+  .dlg-body { padding: 16px 22px 24px; overflow: auto; }
+  .dlg-body h4 { font-size: 14px; margin: 20px 0 8px; }
+  .dlg-body ul { margin: 0; padding-left: 20px; }
+  .close { border: 0; background: var(--chip); color: var(--ink); width: 32px; height: 32px; border-radius: 8px; font-size: 18px; cursor: pointer; flex: none; }
+  .timeline { border-left: 2px solid var(--grid); margin-left: 6px; padding-left: 16px; }
+  .timeline .entry { position: relative; margin-bottom: 14px; }
+  .timeline .entry::before { content: ""; position: absolute; left: -22px; top: 6px; width: 10px; height: 10px; border-radius: 50%; background: var(--series-1); box-shadow: 0 0 0 2px var(--surface); }
+  .timeline .when { font-size: 13px; font-weight: 600; }
+  .timeline ul { font-size: 13.5px; }
+  .checklist { list-style: none; padding-left: 0 !important; }
+  .checklist li::before { content: "☐ "; color: var(--ink-2); }
+  .checklist li.done::before { content: "☑ "; color: var(--good-text); }
+  .commits li { font-size: 13px; }
+
+  .tip { position: fixed; pointer-events: none; background: var(--ink); color: var(--surface); font-size: 12px; padding: 5px 8px; border-radius: 6px; white-space: nowrap; opacity: 0; transition: opacity .08s; z-index: 10; }
+  details summary { cursor: pointer; font-weight: 600; }
+  .unreg { columns: 2 260px; margin: 10px 0 0; padding-left: 18px; font-size: 13.5px; }
+  .empty { text-align: center; color: var(--ink-2); padding: 40px 0; }
+  .btn { font: inherit; font-size: 13px; color: var(--ink); background: var(--surface); border: 1px solid var(--ring); border-radius: 8px; padding: 6px 12px; cursor: pointer; }
+  .btn:hover { background: var(--hover); }
+  .btn.primary { background: var(--series-1); border-color: var(--series-1); color: #fff; font-weight: 600; }
+  .toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+  #setup { max-width: 640px; margin: 30px auto; }
+  #setup ol { padding-left: 20px; font-size: 14px; }
+  #setup input { width: 100%; font: inherit; font-size: 14px; padding: 8px 10px; border: 1px solid var(--ring); border-radius: 8px; background: var(--surface); color: var(--ink); margin: 6px 0 10px; }
+  .err { color: #dc3c3d; font-size: 13px; }
+  #loading { text-align: center; color: var(--ink-2); padding: 60px 0; }
+  footer { margin-top: 28px; color: var(--ink-2); font-size: 12px; text-align: center; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div>
+      <h1>📒 앱 개발 기록</h1>
+      <div class="sub" id="generated"></div>
+    </div>
+    <div class="toolbar">
+      <span class="sub">각 앱 저장소의 <code>DEVLOG.md</code>를 모아 만든 화면입니다</span>
+      <span id="web-tools" class="toolbar" hidden><button class="btn" id="btn-refresh">새로고침</button><button class="btn" id="btn-token">토큰 바꾸기</button></span>
+    </div>
+  </header>
+
+  <section class="card" id="setup" hidden>
+    <h2>처음 한 번: GitHub 읽기 토큰 넣기</h2>
+    <p class="muted" style="margin-top:0">이 페이지에는 기록이 들어 있지 않습니다. 비공개 GitHub 저장소에서 <code>DEVLOG.md</code>를 직접 읽어 와 화면을 만듭니다. 토큰은 <b>이 브라우저에만</b> 저장되고, GitHub(api.github.com) 말고는 어디로도 보내지 않습니다.</p>
+    <ol>
+      <li><a href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noopener">GitHub 토큰 만들기 화면</a>을 엽니다.</li>
+      <li>Repository access는 <b>All repositories</b>, Permissions는 <b>Contents → Read-only</b>만 고르고 만듭니다. (자동 갱신용 <code>DEVLOG_TOKEN</code>과 같은 토큰을 써도 됩니다)</li>
+      <li>만든 토큰을 아래에 붙여 넣습니다.</li>
+    </ol>
+    <label for="token-input" class="muted">GitHub 토큰</label>
+    <input id="token-input" type="password" autocomplete="off" spellcheck="false" placeholder="github_pat_...">
+    <div class="toolbar"><button class="btn primary" id="token-save">저장하고 보기</button><span class="err" id="setup-err"></span></div>
+  </section>
+  <div id="loading" hidden>GitHub에서 기록을 읽어 오는 중…</div>
+
+  <div id="main">
+
+  <section class="tiles" id="tiles" aria-label="요약"></section>
+
+  <section class="card" aria-labelledby="heat-title">
+    <div class="heat-head">
+      <h2 id="heat-title">최근 8주 작업 활동 <span class="muted">(하루 커밋 수)</span></h2>
+      <div class="legend" aria-hidden="true">적음
+        <span class="cell" style="background:var(--h0)"></span><span class="cell" style="background:var(--h1)"></span><span class="cell" style="background:var(--h2)"></span><span class="cell" style="background:var(--h3)"></span><span class="cell" style="background:var(--h4)"></span>
+        많음 · <button class="linkbtn" id="heat-toggle" aria-pressed="false">표로 보기</button></div>
+    </div>
+    <div class="heat-scroll"><div class="heat" id="heat" role="img" aria-label="앱별 최근 8주 날짜별 커밋 수"></div></div>
+    <div id="heat-table" hidden></div>
+  </section>
+
+  <div class="filters" role="group" aria-label="필터">
+    <div class="seg" id="f-status"></div>
+    <select id="f-tool" aria-label="도구"></select>
+    <input type="search" id="f-q" placeholder="앱 이름·기술·설명 검색" aria-label="검색">
+  </div>
+
+  <section class="grid" id="apps" aria-label="앱 목록"></section>
+
+  <section class="card" id="unreg-wrap" style="margin-top:16px" hidden>
+    <details>
+      <summary id="unreg-title"></summary>
+      <p class="muted" style="margin:8px 0 0">포트폴리오 저장소의 <code>scripts/install_devlog.py</code>를 앱 폴더에 실행하면 기록이 시작됩니다.</p>
+      <ul class="unreg" id="unreg"></ul>
+    </details>
+  </section>
+
+  </div>
+  <footer id="footer">앱 카드를 누르면 목적·기능·작업 경과 전체를 볼 수 있습니다.</footer>
+</div>
+
+<dialog id="dlg" aria-labelledby="dlg-title">
+  <div class="dlg-head">
+    <div>
+      <h3 id="dlg-title" style="margin:0;font-size:20px"></h3>
+      <div class="sub" id="dlg-sub"></div>
+    </div>
+    <button class="close" id="dlg-close" aria-label="닫기">×</button>
+  </div>
+  <div class="dlg-body" id="dlg-body"></div>
+</dialog>
+<div class="tip" id="tip" role="tooltip"></div>
+
+<script>
+let DATA = /*__DATA__*/null;
+const WEB = !DATA; // 데이터가 박혀 있지 않으면 웹 모드: GitHub에서 직접 읽는다
+
+const STATUS = {
+  "in-progress": { icon: "🚧", label: "진행 중" },
+  "idea": { icon: "💡", label: "아이디어" },
+  "paused": { icon: "⏸️", label: "보류" },
+  "done": { icon: "✅", label: "완료" },
+};
+const DAYS = 56;
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+// 간단한 인라인 마크다운: `코드`, **굵게**, [글](주소)
+const md = s => esc(s)
+  .replace(/`([^`]+)`/g, "<code>$1</code>")
+  .replace(/\*\*([^*]+)\*\*/g, "<b>$1</b>")
+  .replace(/\[([^\]]+)\]\((https?:[^)\s]+)\)/g, '<a href="$2" target="_blank" rel="noopener">$1</a>');
+const st = s => STATUS[s] || { icon: "📁", label: s || "기타" };
+const dayStr = d => d.toISOString().slice(0, 10);
+const addDays = (s, n) => { const d = new Date(s + "T00:00:00Z"); d.setUTCDate(d.getUTCDate() + n); return dayStr(d); };
+const daysAgo = s => Math.round((new Date(DATA.today + "T00:00:00Z") - new Date(s + "T00:00:00Z")) / 864e5);
+const lastWork = a => {
+  const ds = Object.keys(a.activity || {}).sort();
+  return ds.length ? ds[ds.length - 1] : (a.pushed || "");
+};
+const relDay = s => { if (!s) return "-"; const n = daysAgo(s); return n <= 0 ? "오늘" : n === 1 ? "어제" : `${n}일 전`; };
+
+let full = [];
+const state = { status: "all", tool: "all", q: "" };
+
+function renderTiles() {
+  const since = addDays(DATA.today, -29);
+  const commits30 = full.reduce((n, a) => n + Object.entries(a.activity).filter(([d]) => d >= since).reduce((m, [, c]) => m + c, 0), 0);
+  const active7 = full.filter(a => lastWork(a) && daysAgo(lastWork(a)) <= 6).length;
+  const inprog = DATA.apps.filter(a => a.status === "in-progress").length;
+  const next = full.reduce((n, a) => n + a.next.length, 0);
+  const tiles = [
+    ["기록 중인 앱", DATA.apps.length, `진행 중 ${inprog}개`],
+    ["최근 7일 작업한 앱", active7, "커밋 기준"],
+    ["최근 30일 커밋", commits30, "모든 앱 합계"],
+    ["남은 다음 작업", next, "DEVLOG의 '다음 작업'"],
+  ];
+  document.getElementById("tiles").innerHTML = tiles.map(([l, v, n]) =>
+    `<div class="card tile"><div class="label">${l}</div><div class="value">${v}</div><div class="note">${n}</div></div>`).join("");
+}
+
+function level(c) { return c <= 0 ? 0 : c === 1 ? 1 : c <= 3 ? 2 : c <= 6 ? 3 : 4; }
+
+function renderHeat(apps) {
+  const start = addDays(DATA.today, -(DAYS - 1));
+  const days = Array.from({ length: DAYS }, (_, i) => addDays(start, i));
+  const rows = apps.slice().sort((a, b) => lastWork(b).localeCompare(lastWork(a)));
+  const el = document.getElementById("heat");
+  el.style.gridTemplateColumns = `auto repeat(${DAYS}, 13px)`;
+  let html = `<div></div>` + days.map((d, i) => {
+    const show = i === 0 || d.endsWith("-01") || (i % 14 === 0 && i < DAYS - 4);
+    return `<div class="axis">${show ? `${+d.slice(5, 7)}/${+d.slice(8)}` : ""}</div>`;
+  }).join("");
+  for (const a of rows) {
+    html += `<div class="rowname" data-open="${esc(a.id)}" title="${esc(a.name)}">${esc(a.name)}</div>`;
+    html += days.map(d => {
+      const c = a.activity[d] || 0;
+      return `<div class="cell" style="background:var(--h${level(c)})" data-tip="${esc(a.name)} · ${d} · 커밋 ${c}개"></div>`;
+    }).join("");
+  }
+  el.innerHTML = rows.length ? html : `<div class="muted">표시할 앱이 없습니다</div>`;
+  const sc = el.parentElement; sc.scrollLeft = sc.scrollWidth; // 좁은 화면에서는 최근 날짜부터 보이게
+
+  const since = addDays(DATA.today, -(DAYS - 1));
+  const tbl = rows.map(a => {
+    const ent = Object.entries(a.activity).filter(([d]) => d >= since);
+    const total = ent.reduce((m, [, c]) => m + c, 0);
+    return `<tr><td>${esc(a.name)}</td><td class="num">${total}</td><td class="num">${ent.length}</td><td>${lastWork(a) || "-"}</td></tr>`;
+  }).join("");
+  document.getElementById("heat-table").innerHTML =
+    `<table class="data"><thead><tr><th>앱</th><th style="text-align:right">8주 커밋</th><th style="text-align:right">작업한 날</th><th>마지막 작업</th></tr></thead><tbody>${tbl}</tbody></table>`;
+}
+
+function card(a) {
+  const s = st(a.status);
+  if (a.mode !== "public") {
+    return `<article class="card app" style="cursor:default"><div class="top"><h3>${esc(a.name)}</h3><span class="chip">${s.icon} ${s.label}</span></div><p class="summary">${md(a.summary)}</p></article>`;
+  }
+  const f = a.features, pct = f.total ? Math.round(f.done / f.total * 100) : 0;
+  const lw = lastWork(a), stale = lw && daysAgo(lw) > 30;
+  const next = a.next.slice(0, 3);
+  return `<article class="card app" tabindex="0" data-open="${esc(a.id)}" aria-label="${esc(a.name)} 상세 보기">
+    <div class="top"><h3>${esc(a.name)}</h3><span class="chip">${s.icon} ${s.label}</span></div>
+    <p class="summary">${md(a.summary)}</p>
+    <div class="meta"><span>도구 <b>${esc(a.tool || "-")}</b></span><span class="${stale ? "stale" : ""}">마지막 작업 <b>${relDay(lw)}</b>${lw ? ` (${lw})` : ""}</span>${a.demo ? `<a href="${esc(a.demo)}" target="_blank" rel="noopener" onclick="event.stopPropagation()">데모 열기 ↗</a>` : ""}</div>
+    ${f.total ? `<div><div class="prog-label"><span>핵심 기능</span><span>${f.done}/${f.total} 완료 · ${pct}%</span></div><div class="bar" role="img" aria-label="핵심 기능 ${f.total}개 중 ${f.done}개 완료"><span style="width:${pct}%"></span></div></div>` : ""}
+    <div><div class="prog-label"><span>다음 작업</span><span>${a.next.length ? `${a.next.length}개` : ""}</span></div>
+      ${next.length ? `<ul class="next">${next.map(n => `<li>${md(n)}</li>`).join("")}</ul>` : `<div class="muted">정해진 다음 작업이 없습니다</div>`}
+      ${a.next.length > 3 ? `<div class="muted">외 ${a.next.length - 3}개</div>` : ""}</div>
+    ${a.stack.length ? `<div class="chips">${a.stack.map(t => `<span class="chip">${esc(t)}</span>`).join("")}</div>` : ""}
+  </article>`;
+}
+
+function filtered() {
+  const q = state.q.trim().toLowerCase();
+  return DATA.apps.filter(a =>
+    (state.status === "all" || a.status === state.status) &&
+    (state.tool === "all" || (a.tool || "") === state.tool) &&
+    (!q || [a.name, a.summary, a.tool, ...(a.stack || [])].join(" ").toLowerCase().includes(q)));
+}
+
+function render() {
+  const list = filtered().sort((a, b) => (lastWork(b) || "").localeCompare(lastWork(a) || ""));
+  document.getElementById("apps").innerHTML = list.length ? list.map(card).join("") : `<div class="empty">조건에 맞는 앱이 없습니다</div>`;
+  renderHeat(list.filter(a => a.mode === "public"));
+}
+
+function renderFilters() {
+  const statuses = ["all", ...Object.keys(STATUS).filter(k => DATA.apps.some(a => a.status === k))];
+  const seg = document.getElementById("f-status");
+  seg.innerHTML = statuses.map(k => {
+    const n = k === "all" ? DATA.apps.length : DATA.apps.filter(a => a.status === k).length;
+    return `<button data-status="${k}" aria-pressed="${state.status === k}">${k === "all" ? "전체" : st(k).icon + " " + st(k).label} ${n}</button>`;
+  }).join("");
+  seg.onclick = e => { const b = e.target.closest("button"); if (!b) return; state.status = b.dataset.status; renderFilters(); render(); };
+  const tools = [...new Set(full.map(a => a.tool).filter(Boolean))].sort();
+  const sel = document.getElementById("f-tool");
+  sel.innerHTML = `<option value="all">모든 도구</option>` + tools.map(t => `<option>${esc(t)}</option>`).join("");
+  if (!tools.includes(state.tool)) state.tool = "all";
+  sel.value = state.tool;
+  sel.onchange = () => { state.tool = sel.value; render(); };
+}
+
+function openApp(id) {
+  const a = full.find(x => x.id === id); if (!a) return;
+  const s = st(a.status);
+  document.getElementById("dlg-title").textContent = a.name;
+  document.getElementById("dlg-sub").innerHTML =
+    `${s.icon} ${s.label} · ${esc(a.tool || "-")} · <a href="${esc(a.url)}" target="_blank" rel="noopener">GitHub 저장소 ↗</a>${a.demo ? ` · <a href="${esc(a.demo)}" target="_blank" rel="noopener">데모 ↗</a>` : ""}`;
+  const feats = a.featureText.split("\n").filter(l => /^\s*[-*]\s+/.test(l)).map(l => {
+    const done = /^\s*[-*]\s+\[[xX]\]/.test(l), open = /^\s*[-*]\s+\[ \]/.test(l);
+    const t = l.replace(/^\s*[-*]\s+(\[[ xX]\]\s*)?/, "");
+    return `<li class="${done ? "done" : ""}"${!done && !open ? ' style="list-style:disc"' : ""}>${md(t)}</li>`;
+  }).join("");
+  const log = a.log.map(e => `<div class="entry"><div class="when">${esc(e.date)}${e.tool ? ` <span class="muted">· ${esc(e.tool)}</span>` : ""}</div>${e.items.length ? `<ul>${e.items.map(i => `<li>${md(i)}</li>`).join("")}</ul>` : ""}</div>`).join("");
+  document.getElementById("dlg-body").innerHTML = `
+    <p style="margin:0" class="summary">${md(a.summary)}</p>
+    ${a.stack.length ? `<div class="chips" style="margin-top:10px">${a.stack.map(t => `<span class="chip">${esc(t)}</span>`).join("")}</div>` : ""}
+    ${a.purpose.length ? `<h4>목적</h4><ul>${a.purpose.map(p => `<li>${md(p)}</li>`).join("")}</ul>` : ""}
+    ${feats ? `<h4>핵심 기능 <span class="muted">${a.features.done}/${a.features.total} 완료</span></h4><ul class="checklist">${feats}</ul>` : ""}
+    <h4>다음 작업</h4>${a.next.length ? `<ul>${a.next.map(n => `<li>${md(n)}</li>`).join("")}</ul>` : `<div class="muted">정해진 다음 작업이 없습니다</div>`}
+    ${log ? `<h4>작업 경과</h4><div class="timeline">${log}</div>` : ""}
+    ${a.commits.length ? `<h4>최근 커밋</h4><ul class="commits">${a.commits.map(c => `<li><span class="muted">${c.date}</span> · ${esc(c.msg)}</li>`).join("")}</ul>` : ""}`;
+  const dlg = document.getElementById("dlg");
+  dlg.showModal(); document.getElementById("dlg-body").scrollTop = 0;
+}
+
+function renderUnreg() {
+  if (!DATA.unregistered.length) return;
+  document.getElementById("unreg-wrap").hidden = false;
+  document.getElementById("unreg-title").textContent = `📭 아직 DEVLOG가 없는 저장소 ${DATA.unregistered.length}개`;
+  document.getElementById("unreg").innerHTML = DATA.unregistered.map(r =>
+    `<li>${r.private ? "🔒 " : ""}<a href="${esc(r.url)}" target="_blank" rel="noopener">${esc(r.name)}</a> <span class="muted">· ${r.pushed}</span></li>`).join("");
+}
+
+function boot() {
+  full = DATA.apps.filter(a => a.mode === "public");
+  document.getElementById("generated").textContent = WEB
+    ? `${DATA.login ? DATA.login + " · " : ""}${DATA.generated} 기준 · GitHub에서 바로 읽음`
+    : `마지막 갱신 ${DATA.generated} · ${DATA.public ? "공개" : "비공개"} 모드`;
+  document.getElementById("main").hidden = false;
+  renderTiles(); renderFilters(); render(); renderUnreg();
+}
+if (!WEB) boot();
+
+document.addEventListener("click", e => {
+  const t = e.target.closest("[data-open]"); if (t && !e.target.closest("a")) openApp(t.dataset.open);
+});
+document.addEventListener("keydown", e => {
+  if ((e.key === "Enter" || e.key === " ") && e.target.matches?.(".app[data-open]")) { e.preventDefault(); openApp(e.target.dataset.open); }
+});
+document.getElementById("dlg-close").onclick = () => document.getElementById("dlg").close();
+document.getElementById("dlg").addEventListener("click", e => { if (e.target.id === "dlg") e.target.close(); });
+document.getElementById("f-q").addEventListener("input", e => { state.q = e.target.value; render(); });
+const toggle = document.getElementById("heat-toggle");
+toggle.onclick = () => {
+  const on = toggle.getAttribute("aria-pressed") !== "true";
+  toggle.setAttribute("aria-pressed", on); toggle.textContent = on ? "칸으로 보기" : "표로 보기";
+  document.getElementById("heat-table").hidden = !on;
+  document.querySelector(".heat-scroll").hidden = on;
+};
+
+// 히트맵 칸 툴팁
+const tip = document.getElementById("tip");
+document.getElementById("heat").addEventListener("mousemove", e => {
+  const c = e.target.closest("[data-tip]");
+  if (!c) { tip.style.opacity = 0; return; }
+  tip.textContent = c.dataset.tip; tip.style.opacity = 1;
+  const x = Math.min(e.clientX + 12, innerWidth - tip.offsetWidth - 8);
+  tip.style.left = x + "px"; tip.style.top = (e.clientY - 34) + "px";
+});
+document.getElementById("heat").addEventListener("mouseleave", () => tip.style.opacity = 0);
+
+// ───── 웹 모드: 데이터 없이 배포된 페이지가 GitHub에서 직접 읽어 화면을 만든다 ─────
+// 토큰과 마지막으로 읽은 결과는 이 브라우저(localStorage)에만 저장한다. 요청은 api.github.com으로만 간다.
+const TOKEN_KEY = "devlog-dashboard-token", CACHE_KEY = "devlog-dashboard-cache", PORTFOLIO = "app-dev-log";
+
+async function gh(path, token) {
+  const r = await fetch("https://api.github.com" + path, {
+    headers: { Accept: "application/vnd.github+json", Authorization: `Bearer ${token}`, "X-GitHub-Api-Version": "2022-11-28" },
+  });
+  if (r.status === 404 || r.status === 409) return null; // 파일 없음 / 빈 저장소
+  if (r.status === 401) throw Object.assign(new Error("토큰이 올바르지 않거나 만료되었습니다. 새 토큰을 넣어 주세요."), { auth: true });
+  if (r.status === 403) throw new Error("GitHub 요청 한도에 걸렸거나 토큰 권한이 부족합니다. 잠시 뒤 다시 시도하세요.");
+  if (!r.ok) throw new Error(`GitHub 오류 (${r.status})`);
+  return r.json();
+}
+const b64utf8 = b64 => new TextDecoder().decode(Uint8Array.from(atob(b64.replace(/\s/g, "")), c => c.charCodeAt(0)));
+const kstDate = iso => new Date(new Date(iso).getTime() + 9 * 3600e3).toISOString().slice(0, 10);
+
+// scripts/aggregate.py의 parse_devlog 등과 같은 규칙
+function parseDevlog(text) {
+  text = text.replace(/\r\n/g, "\n");
+  const meta = {}; let body = text;
+  const m = text.match(/^﻿?---\s*\n([\s\S]*?)\n---\s*\n?([\s\S]*)$/);
+  if (m) {
+    body = m[2];
+    for (let line of m[1].split("\n")) {
+      line = line.split(" #")[0].trimEnd();
+      if (!line.includes(":") || line.startsWith("#")) continue;
+      const i = line.indexOf(":"), k = line.slice(0, i).trim(); let v = line.slice(i + 1).trim();
+      if (v.startsWith("[") && v.endsWith("]")) v = v.slice(1, -1).split(",").map(x => x.trim().replace(/^['"]|['"]$/g, "")).filter(Boolean);
+      else v = v.replace(/^['"]|['"]$/g, "");
+      meta[k] = v;
+    }
+  }
+  body = body.replace(/<!--[\s\S]*?-->/g, "");
+  const sections = {}; let cur = null;
+  for (const line of body.split("\n")) {
+    const h = line.match(/^##\s+(.+?)\s*$/);
+    if (h) { cur = h[1]; sections[cur] = []; } else if (cur) sections[cur].push(line);
+  }
+  for (const k in sections) sections[k] = sections[k].join("\n").trim();
+  return { meta, sections };
+}
+function firstItems(text, n) {
+  return text.split("\n").filter(l => /^\s*[-*]\s+/.test(l))
+    .map(l => l.trim().replace(/^[-*]\s+(\[[ xX]\]\s*)?/, "")).filter(i => i && !i.startsWith("~~")).slice(0, n);
+}
+function openItems(text, n) {
+  const items = text.split("\n").filter(l => /^\s*[-*]\s+\[ \]/.test(l)).map(l => l.trim().replace(/^[-*]\s+\[ \]\s*/, ""));
+  return items.length ? items.slice(0, n) : firstItems(text, n);
+}
+function checklist(text) {
+  const done = (text.match(/^\s*[-*]\s+\[[xX]\]/gm) || []).length, todo = (text.match(/^\s*[-*]\s+\[ \]/gm) || []).length;
+  return { done, total: done + todo };
+}
+function parseLog(text) {
+  const entries = []; let cur = null;
+  for (const line of text.split("\n")) {
+    const h = line.match(/^###\s+(.+?)\s*$/);
+    if (h) {
+      const parts = h[1].split(/\s+[·|-]\s+/); const date = parts.shift().trim();
+      cur = { date, tool: parts.join(" · ").trim(), items: [] }; entries.push(cur);
+    } else if (cur && /^\s*[-*]\s+/.test(line)) cur.items.push(line.replace(/^\s*[-*]\s+/, "").trim());
+  }
+  return entries;
+}
+async function pool(list, n, fn) {
+  const out = new Array(list.length); let i = 0;
+  await Promise.all(Array.from({ length: Math.min(n, list.length) }, async () => {
+    while (i < list.length) { const k = i++; out[k] = await fn(list[k]); }
+  }));
+  return out;
+}
+
+async function loadLive(token) {
+  const me = await gh("/user", token);
+  let repos = [];
+  for (let page = 1; ; page++) {
+    const b = await gh(`/user/repos?affiliation=owner&per_page=100&page=${page}&sort=pushed`, token);
+    if (!b || !b.length) break;
+    repos = repos.concat(b);
+    if (b.length < 100) break;
+  }
+  repos = repos.filter(r => !r.fork && !r.archived && r.name !== PORTFOLIO);
+  const results = await pool(repos, 6, async r => {
+    const f = await gh(`/repos/${r.full_name}/contents/DEVLOG.md`, token);
+    if (!f || f.type !== "file") return { r };
+    const commits = (await gh(`/repos/${r.full_name}/commits?per_page=100`, token)) || [];
+    return { r, text: b64utf8(f.content), commits };
+  });
+  const now = new Date(Date.now() + 9 * 3600e3).toISOString();
+  const data = { generated: `${now.slice(0, 10)} ${now.slice(11, 16)}`, today: now.slice(0, 10), public: false,
+                 login: me && me.login, apps: [], unregistered: [] };
+  for (const { r, text, commits } of results) {
+    if (text == null) {
+      data.unregistered.push({ name: r.name, url: r.html_url, private: r.private, pushed: kstDate(r.pushed_at) });
+      continue;
+    }
+    const { meta: m, sections: s } = parseDevlog(text);
+    const activity = {};
+    for (const c of commits) { const d = kstDate(c.commit.author.date); activity[d] = (activity[d] || 0) + 1; }
+    data.apps.push({
+      id: r.name, name: m.name || r.name, summary: m.summary || "", status: m.status || "in-progress", mode: "public",
+      url: r.html_url, private: r.private, tool: m.tool || "", demo: m.demo || "", pushed: kstDate(r.pushed_at),
+      stack: Array.isArray(m.stack) ? m.stack : (m.stack ? [m.stack] : []),
+      features: checklist(s["핵심 기능"] || ""), next: openItems(s["다음 작업"] || "", 20),
+      purpose: firstItems(s["목적"] || "", 10), featureText: s["핵심 기능"] || "",
+      log: parseLog(s["작업 경과"] || ""), activity,
+      commits: commits.slice(0, 8).map(c => ({ date: kstDate(c.commit.author.date), msg: c.commit.message.split("\n")[0] })),
+    });
+  }
+  return data;
+}
+
+const $ = id => document.getElementById(id);
+function showSetup(msg) {
+  $("main").hidden = true; $("loading").hidden = true; $("setup").hidden = false; $("web-tools").hidden = true;
+  $("setup-err").textContent = msg || ""; $("generated").textContent = "";
+  $("token-input").value = ""; $("token-input").focus();
+}
+async function startWeb(force) {
+  $("setup").hidden = true;
+  const token = localStorage.getItem(TOKEN_KEY);
+  if (!token) { showSetup(); return; }
+  $("web-tools").hidden = false;
+  const cached = !force && localStorage.getItem(CACHE_KEY);
+  if (cached) { try { DATA = JSON.parse(cached); boot(); } catch { localStorage.removeItem(CACHE_KEY); } }
+  if (!DATA || force) { $("main").hidden = true; $("loading").hidden = false; }
+  $("btn-refresh").disabled = true; $("btn-refresh").textContent = "읽는 중…";
+  try {
+    DATA = await loadLive(token);
+    localStorage.setItem(CACHE_KEY, JSON.stringify(DATA));
+    boot();
+  } catch (e) {
+    if (e.auth) { localStorage.removeItem(TOKEN_KEY); localStorage.removeItem(CACHE_KEY); DATA = null; showSetup(e.message); }
+    else if (DATA) $("generated").textContent += ` · 새로 읽기 실패: ${e.message}`;
+    else { $("loading").hidden = false; $("loading").textContent = `읽어 오지 못했습니다: ${e.message}`; }
+  } finally {
+    if (DATA) $("loading").hidden = true;
+    $("btn-refresh").disabled = false; $("btn-refresh").textContent = "새로고침";
+  }
+}
+if (WEB) {
+  $("main").hidden = true;
+  $("footer").textContent = "앱 카드를 누르면 목적·기능·작업 경과 전체를 볼 수 있습니다. 페이지를 열 때마다 GitHub에서 최신 기록을 읽습니다.";
+  $("token-save").onclick = () => {
+    const t = $("token-input").value.trim();
+    if (!t) { $("setup-err").textContent = "토큰을 붙여 넣어 주세요."; return; }
+    localStorage.setItem(TOKEN_KEY, t); startWeb(true);
+  };
+  $("token-input").addEventListener("keydown", e => { if (e.key === "Enter") $("token-save").click(); });
+  $("btn-refresh").onclick = () => startWeb(true);
+  $("btn-token").onclick = () => {
+    if (!confirm("저장된 토큰과 읽어 온 기록을 이 브라우저에서 지우고 새 토큰을 넣을까요?")) return;
+    localStorage.removeItem(TOKEN_KEY); localStorage.removeItem(CACHE_KEY); DATA = null; showSetup();
+  };
+  startWeb(false);
+}
+</script>
+</body>
+</html>
