@@ -160,6 +160,7 @@
     </div>
     <div class="heat-scroll"><div class="heat" id="heat" role="img" aria-label="앱별 최근 8주 날짜별 커밋 수"></div></div>
     <div id="heat-table" hidden></div>
+    <div class="muted" id="heat-quiet" style="margin-top:6px"></div>
   </section>
 
   <div class="filters" role="group" aria-label="필터">
@@ -245,7 +246,11 @@ function level(c) { return c <= 0 ? 0 : c === 1 ? 1 : c <= 3 ? 2 : c <= 6 ? 3 : 
 function renderHeat(apps) {
   const start = addDays(DATA.today, -(DAYS - 1));
   const days = Array.from({ length: DAYS }, (_, i) => addDays(start, i));
-  const rows = apps.slice().sort((a, b) => lastWork(b).localeCompare(lastWork(a)));
+  // 최근 8주에 커밋이 없는 앱은 빈 줄만 늘리므로 숨기고 개수만 알린다
+  const sorted = apps.slice().sort((a, b) => lastWork(b).localeCompare(lastWork(a)));
+  const rows = sorted.filter(a => Object.keys(a.activity).some(d => d >= start));
+  const quiet = sorted.length - rows.length;
+  document.getElementById("heat-quiet").textContent = quiet ? `최근 8주 동안 작업이 없는 앱 ${quiet}개는 빼고 보여 줍니다.` : "";
   const el = document.getElementById("heat");
   el.style.gridTemplateColumns = `auto repeat(${DAYS}, 13px)`;
   let html = `<div></div>` + days.map((d, i) => {
@@ -259,7 +264,7 @@ function renderHeat(apps) {
       return `<div class="cell" style="background:var(--h${level(c)})" data-tip="${esc(a.name)} · ${d} · 커밋 ${c}개"></div>`;
     }).join("");
   }
-  el.innerHTML = rows.length ? html : `<div class="muted">표시할 앱이 없습니다</div>`;
+  el.innerHTML = rows.length ? html : `<div class="muted">최근 8주 동안 작업한 앱이 없습니다</div>`;
   const sc = el.parentElement; sc.scrollLeft = sc.scrollWidth; // 좁은 화면에서는 최근 날짜부터 보이게
 
   const since = addDays(DATA.today, -(DAYS - 1));
@@ -474,11 +479,16 @@ async function loadLive(token) {
     repos = repos.concat(b);
     if (b.length < 100) break;
   }
-  repos = repos.filter(r => !r.fork && !r.archived && r.name !== PORTFOLIO && r.name !== PORTFOLIO + "-web");
+  // 기록하지 않을 저장소 목록: 비공개 포트폴리오 저장소의 config/exclude-repos.txt
+  const ex = await gh(`/repos/${me.login}/${PORTFOLIO}/contents/config/exclude-repos.txt`, token);
+  const excludes = new Set(ex && ex.content ? b64utf8(ex.content).split("\n").map(l => l.split("#")[0].trim()).filter(Boolean) : []);
+  repos = repos.filter(r => !r.fork && !r.archived && r.name !== PORTFOLIO && r.name !== PORTFOLIO + "-web" && !excludes.has(r.name));
   const results = await pool(repos, 6, async r => {
     const f = await gh(`/repos/${r.full_name}/contents/DEVLOG.md`, token);
     if (!f || f.type !== "file") return { r };
-    const commits = (await gh(`/repos/${r.full_name}/commits?per_page=100`, token)) || [];
+    // 기록만 추가한 커밋(docs: ... DEVLOG)은 작업 활동으로 세지 않는다
+    const commits = ((await gh(`/repos/${r.full_name}/commits?per_page=100`, token)) || [])
+      .filter(c => !/^docs(\([^)]*\))?:.*DEVLOG/.test((c.commit.message || "").split("\n")[0]));
     return { r, text: b64utf8(f.content), commits };
   });
   const now = new Date(Date.now() + 9 * 3600e3).toISOString();
@@ -494,7 +504,7 @@ async function loadLive(token) {
     for (const c of commits) { const d = kstDate(c.commit.author.date); activity[d] = (activity[d] || 0) + 1; }
     data.apps.push({
       id: r.name, name: m.name || r.name, summary: m.summary || "", status: m.status || "in-progress", mode: "public",
-      url: r.html_url, private: r.private, tool: m.tool || "", demo: m.demo || "", pushed: kstDate(r.pushed_at),
+      url: r.html_url, private: r.private, tool: m.tool || "", demo: m.demo || "", pushed: commits.length ? kstDate(commits[0].commit.author.date) : kstDate(r.pushed_at),
       stack: Array.isArray(m.stack) ? m.stack : (m.stack ? [m.stack] : []),
       features: checklist(s["핵심 기능"] || ""), next: openItems(s["다음 작업"] || "", 20),
       purpose: firstItems(s["목적"] || "", 10), featureText: s["핵심 기능"] || "",
