@@ -474,7 +474,7 @@ async function loadLive(token) {
     repos = repos.concat(b);
     if (b.length < 100) break;
   }
-  repos = repos.filter(r => !r.fork && !r.archived && r.name !== PORTFOLIO);
+  repos = repos.filter(r => !r.fork && !r.archived && r.name !== PORTFOLIO && r.name !== PORTFOLIO + "-web");
   const results = await pool(repos, 6, async r => {
     const f = await gh(`/repos/${r.full_name}/contents/DEVLOG.md`, token);
     if (!f || f.type !== "file") return { r };
