@@ -4,24 +4,18 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>앱 개발 기록 대시보드</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
 <style>
+  /* 디자인: 오로라 글래스 (항상 어두운 화면) */
   :root {
-    color-scheme: light;
-    --page: #f9f9f9; --surface: #ffffff; --ink: #191919; --ink-2: #666666;
-    --grid: #e7e7e7; --axis: #c2c2c2; --ring: rgba(11,11,11,0.10);
-    --series-1: #257de0; --chip: #f1f1f1; --hover: rgba(11,11,11,0.04);
-    --h0: #efefef; --h1: #b6d5f8; --h2: #6aabf1; --h3: #257de0; --h4: #0f4a96;
-    --good-text: #006c10;
-  }
-  @media (prefers-color-scheme: dark) {
-    :root {
-      color-scheme: dark;
-      --page: #0b0b0b; --surface: #191919; --ink: #efefef; --ink-2: #9c9c9c;
-      --grid: #303030; --axis: #474747; --ring: rgba(255,255,255,0.10);
-      --series-1: #338ced; --chip: #262626; --hover: rgba(255,255,255,0.05);
-      --h0: #262626; --h1: #0f4a96; --h2: #1b64be; --h3: #338ced; --h4: #84b9f3;
-      --good-text: #53c556;
-    }
+    color-scheme: dark;
+    --page: #070912; --surface: rgba(255,255,255,0.045); --ink: #eef0f8; --ink-2: #9aa0b8;
+    --grid: rgba(255,255,255,0.08); --axis: rgba(255,255,255,0.18); --ring: rgba(255,255,255,0.09);
+    --series-1: #8b9cff; --chip: rgba(255,255,255,0.07); --hover: rgba(255,255,255,0.06);
+    --h0: rgba(255,255,255,0.06); --h1: #2c3170; --h2: #4b4fc4; --h3: #8b7cff; --h4: #d6c8ff;
+    --good-text: #6ee7b7;
+    --st-prog: #a5b4fc; --st-prog-bg: rgba(129,140,248,0.16); --st-done: #6ee7b7; --st-done-bg: rgba(52,211,153,0.14);
+    --st-pause: #fcd34d; --st-pause-bg: rgba(251,191,36,0.14); --st-idea: #f0abfc; --st-idea-bg: rgba(232,121,249,0.14);
   }
   * { box-sizing: border-box; }
   [hidden] { display: none !important; }
@@ -116,16 +110,60 @@
   #setup { max-width: 640px; margin: 30px auto; }
   #setup ol { padding-left: 20px; font-size: 14px; }
   #setup input { width: 100%; font: inherit; font-size: 14px; padding: 8px 10px; border: 1px solid var(--ring); border-radius: 8px; background: var(--surface); color: var(--ink); margin: 6px 0 10px; }
-  .err { color: #dc3c3d; font-size: 13px; }
+  .err { color: #fca5a5; font-size: 13px; }
   #loading { text-align: center; color: var(--ink-2); padding: 60px 0; }
   footer { margin-top: 28px; color: var(--ink-2); font-size: 12px; text-align: center; }
+
+  /* ---- 오로라 글래스 ---- */
+  body { font-family: "Pretendard Variable", Pretendard, "Segoe UI", "Malgun Gothic", sans-serif; letter-spacing: -0.005em;
+         -webkit-font-smoothing: antialiased; }
+  h1, h2, h3 { letter-spacing: -0.02em; }
+  .tile .value, .prog-label span:last-child, .heat .axis { font-variant-numeric: tabular-nums; }
+  .chip.st { font-weight: 600; }
+  .chip.st .dot { width: 7px; height: 7px; border-radius: 50%; background: currentColor; display: inline-block; box-shadow: 0 0 8px currentColor; }
+  .chip.st-in-progress { background: var(--st-prog-bg); color: var(--st-prog); }
+  .chip.st-done { background: var(--st-done-bg); color: var(--st-done); }
+  .chip.st-paused { background: var(--st-pause-bg); color: var(--st-pause); }
+  .chip.st-idea { background: var(--st-idea-bg); color: var(--st-idea); }
+  .chip.type { background: transparent; box-shadow: inset 0 0 0 1px var(--ring); color: var(--ink-2); }
+  .seg .dot { width: 7px; height: 7px; border-radius: 50%; display: inline-block; margin-right: 6px; vertical-align: 1px; }
+  .seg .dot.st-in-progress { background: var(--st-prog); } .seg .dot.st-done { background: var(--st-done); }
+  .seg .dot.st-paused { background: var(--st-pause); } .seg .dot.st-idea { background: var(--st-idea); }
+  .tip { background: #f5f5f7; color: #111; }
+
+  body { background: radial-gradient(1200px 600px at 10% -10%, rgba(99,102,241,.28), transparent 60%),
+                     radial-gradient(900px 500px at 95% 0%, rgba(236,72,153,.18), transparent 60%),
+                     radial-gradient(900px 600px at 50% 110%, rgba(34,211,238,.12), transparent 60%), #070912;
+         background-attachment: fixed; }
+  h1 { font-size: 40px; font-weight: 800; letter-spacing: -0.04em;
+       background: linear-gradient(90deg, #fff 0%, #c7d2fe 45%, #f0abfc 100%); -webkit-background-clip: text; background-clip: text; color: transparent; }
+  header { margin: 18px 0 30px; }
+  .card { background: var(--surface); border: 1px solid var(--ring); border-radius: 20px;
+          backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); box-shadow: inset 0 1px 0 rgba(255,255,255,.06); }
+  .heat .rowname, .dlg-head { background: #10131f; }
+  .tile .value { font-size: 38px; font-weight: 800; background: linear-gradient(180deg,#fff,#a5b4fc); -webkit-background-clip: text; background-clip: text; color: transparent; }
+  .seg { background: rgba(255,255,255,.05); border: 1px solid var(--ring); border-radius: 12px; padding: 4px; }
+  .seg button[aria-pressed="true"] { background: linear-gradient(135deg,#6366f1,#a855f7); color: #fff; box-shadow: 0 4px 18px rgba(124,58,237,.45); }
+  select, input[type=search] { background: rgba(255,255,255,.05); border-color: var(--ring); border-radius: 12px; padding: 8px 12px; }
+  select option { background: #151827; }
+  .app { transition: transform .18s, border-color .18s, box-shadow .18s; }
+  .app:hover, .app:focus-visible { transform: translateY(-3px); border-color: rgba(165,180,252,.45);
+          box-shadow: 0 12px 40px rgba(99,102,241,.25), inset 0 1px 0 rgba(255,255,255,.08); }
+  .bar { height: 6px; background: rgba(255,255,255,.08); border-radius: 999px; }
+  .bar > span { border-radius: 999px; background: linear-gradient(90deg,#22d3ee,#818cf8,#e879f9); box-shadow: 0 0 12px rgba(129,140,248,.6); }
+  .heat .cell { border-radius: 4px; }
+  dialog { background: #10131f; border: 1px solid var(--ring); border-radius: 22px; box-shadow: 0 30px 80px rgba(0,0,0,.6); }
+  dialog::backdrop { background: rgba(3,4,10,.6); backdrop-filter: blur(4px); }
+  .timeline .entry::before { background: #a78bfa; box-shadow: 0 0 0 3px #10131f, 0 0 10px #a78bfa; }
+  .btn.primary { background: linear-gradient(135deg,#6366f1,#a855f7); border: 0; }
+  @media (max-width: 520px) { .tiles { grid-template-columns: 1fr 1fr; } .tile .value { font-size: 30px; } h1 { font-size: 32px; } }
 </style>
 </head>
 <body>
 <div class="wrap">
   <header>
     <div>
-      <h1>📒 앱 개발 기록</h1>
+      <h1>앱 개발 기록</h1>
       <div class="sub" id="generated"></div>
     </div>
     <div class="toolbar">
@@ -284,13 +322,13 @@ function renderHeat(apps) {
 function card(a) {
   const s = st(a.status);
   if (a.mode !== "public") {
-    return `<article class="card app" style="cursor:default"><div class="top"><h3>${esc(a.name)}</h3><span class="chips">${typeChip(a)}<span class="chip">${s.icon} ${s.label}</span></span></div><p class="summary">${md(a.summary)}</p></article>`;
+    return `<article class="card app" style="cursor:default"><div class="top"><h3>${esc(a.name)}</h3><span class="chips">${typeChip(a)}<span class="chip st st-${esc(a.status)}"><i class="dot"></i>${s.label}</span></span></div><p class="summary">${md(a.summary)}</p></article>`;
   }
   const f = a.features, pct = f.total ? Math.round(f.done / f.total * 100) : 0;
   const lw = lastWork(a), stale = lw && daysAgo(lw) > 30;
   const next = a.next.slice(0, 3);
   return `<article class="card app" tabindex="0" data-open="${esc(a.id)}" aria-label="${esc(a.name)} 상세 보기">
-    <div class="top"><h3>${esc(a.name)}</h3><span class="chips">${typeChip(a)}<span class="chip">${s.icon} ${s.label}</span></span></div>
+    <div class="top"><h3>${esc(a.name)}</h3><span class="chips">${typeChip(a)}<span class="chip st st-${esc(a.status)}"><i class="dot"></i>${s.label}</span></span></div>
     <p class="summary">${md(a.summary)}</p>
     <div class="meta"><span>도구 <b>${esc(a.tool || "-")}</b></span><span class="${stale ? "stale" : ""}">마지막 작업 <b>${relDay(lw)}</b>${lw ? ` (${lw})` : ""}</span>${a.demo ? `<a href="${esc(a.demo)}" target="_blank" rel="noopener" onclick="event.stopPropagation()">데모 열기 ↗</a>` : ""}</div>
     ${f.total ? `<div><div class="prog-label"><span>핵심 기능</span><span>${f.done}/${f.total} 완료 · ${pct}%</span></div><div class="bar" role="img" aria-label="핵심 기능 ${f.total}개 중 ${f.done}개 완료"><span style="width:${pct}%"></span></div></div>` : ""}
@@ -321,7 +359,7 @@ function renderFilters() {
   const seg = document.getElementById("f-status");
   seg.innerHTML = statuses.map(k => {
     const n = k === "all" ? DATA.apps.length : DATA.apps.filter(a => a.status === k).length;
-    return `<button data-status="${k}" aria-pressed="${state.status === k}">${k === "all" ? "전체" : st(k).icon + " " + st(k).label} ${n}</button>`;
+    return `<button data-status="${k}" aria-pressed="${state.status === k}">${k === "all" ? "전체" : `<i class="dot st-${k}"></i>` + st(k).label} ${n}</button>`;
   }).join("");
   seg.onclick = e => { const b = e.target.closest("button"); if (!b) return; state.status = b.dataset.status; renderFilters(); render(); };
   const tools = [...new Set(full.map(a => a.tool).filter(Boolean))].sort();
