@@ -76,6 +76,7 @@
   .app .summary { color: var(--ink-2); font-size: 13.5px; margin: 0; }
   .chip { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; background: var(--chip); border-radius: 999px; padding: 2px 9px; white-space: nowrap; }
   .chips { display: flex; flex-wrap: wrap; gap: 5px; }
+  .top .chips { flex: none; justify-content: flex-end; }
   .meta { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 12.5px; color: var(--ink-2); }
   .meta b { color: var(--ink); font-weight: 600; }
   .bar { height: 8px; background: var(--grid); border-radius: 4px; overflow: hidden; }
@@ -165,6 +166,7 @@
 
   <div class="filters" role="group" aria-label="필터">
     <div class="seg" id="f-status"></div>
+    <select id="f-type" aria-label="앱 종류"></select>
     <select id="f-tool" aria-label="도구"></select>
     <input type="search" id="f-q" placeholder="앱 이름·기술·설명 검색" aria-label="검색">
   </div>
@@ -213,6 +215,8 @@ const md = s => esc(s)
   .replace(/\*\*([^*]+)\*\*/g, "<b>$1</b>")
   .replace(/\[([^\]]+)\]\((https?:[^)\s]+)\)/g, '<a href="$2" target="_blank" rel="noopener">$1</a>');
 const st = s => STATUS[s] || { icon: "📁", label: s || "기타" };
+const TYPE = { web: "🌐 웹", desktop: "💻 PC", both: "🌐💻 웹+PC", mobile: "📱 모바일" };
+const typeChip = a => a.type ? `<span class="chip type">${esc(TYPE[a.type] || a.type)}</span>` : "";
 const dayStr = d => d.toISOString().slice(0, 10);
 const addDays = (s, n) => { const d = new Date(s + "T00:00:00Z"); d.setUTCDate(d.getUTCDate() + n); return dayStr(d); };
 const daysAgo = s => Math.round((new Date(DATA.today + "T00:00:00Z") - new Date(s + "T00:00:00Z")) / 864e5);
@@ -223,7 +227,7 @@ const lastWork = a => {
 const relDay = s => { if (!s) return "-"; const n = daysAgo(s); return n <= 0 ? "오늘" : n === 1 ? "어제" : `${n}일 전`; };
 
 let full = [];
-const state = { status: "all", tool: "all", q: "" };
+const state = { status: "all", type: "all", tool: "all", q: "" };
 
 function renderTiles() {
   const since = addDays(DATA.today, -29);
@@ -280,13 +284,13 @@ function renderHeat(apps) {
 function card(a) {
   const s = st(a.status);
   if (a.mode !== "public") {
-    return `<article class="card app" style="cursor:default"><div class="top"><h3>${esc(a.name)}</h3><span class="chip">${s.icon} ${s.label}</span></div><p class="summary">${md(a.summary)}</p></article>`;
+    return `<article class="card app" style="cursor:default"><div class="top"><h3>${esc(a.name)}</h3><span class="chips">${typeChip(a)}<span class="chip">${s.icon} ${s.label}</span></span></div><p class="summary">${md(a.summary)}</p></article>`;
   }
   const f = a.features, pct = f.total ? Math.round(f.done / f.total * 100) : 0;
   const lw = lastWork(a), stale = lw && daysAgo(lw) > 30;
   const next = a.next.slice(0, 3);
   return `<article class="card app" tabindex="0" data-open="${esc(a.id)}" aria-label="${esc(a.name)} 상세 보기">
-    <div class="top"><h3>${esc(a.name)}</h3><span class="chip">${s.icon} ${s.label}</span></div>
+    <div class="top"><h3>${esc(a.name)}</h3><span class="chips">${typeChip(a)}<span class="chip">${s.icon} ${s.label}</span></span></div>
     <p class="summary">${md(a.summary)}</p>
     <div class="meta"><span>도구 <b>${esc(a.tool || "-")}</b></span><span class="${stale ? "stale" : ""}">마지막 작업 <b>${relDay(lw)}</b>${lw ? ` (${lw})` : ""}</span>${a.demo ? `<a href="${esc(a.demo)}" target="_blank" rel="noopener" onclick="event.stopPropagation()">데모 열기 ↗</a>` : ""}</div>
     ${f.total ? `<div><div class="prog-label"><span>핵심 기능</span><span>${f.done}/${f.total} 완료 · ${pct}%</span></div><div class="bar" role="img" aria-label="핵심 기능 ${f.total}개 중 ${f.done}개 완료"><span style="width:${pct}%"></span></div></div>` : ""}
@@ -301,6 +305,7 @@ function filtered() {
   const q = state.q.trim().toLowerCase();
   return DATA.apps.filter(a =>
     (state.status === "all" || a.status === state.status) &&
+    (state.type === "all" || (a.type || "") === state.type) &&
     (state.tool === "all" || (a.tool || "") === state.tool) &&
     (!q || [a.name, a.summary, a.tool, ...(a.stack || [])].join(" ").toLowerCase().includes(q)));
 }
@@ -325,6 +330,13 @@ function renderFilters() {
   if (!tools.includes(state.tool)) state.tool = "all";
   sel.value = state.tool;
   sel.onchange = () => { state.tool = sel.value; render(); };
+  const types = Object.keys(TYPE).filter(k => DATA.apps.some(a => a.type === k));
+  const tsel = document.getElementById("f-type");
+  tsel.hidden = !types.length;
+  tsel.innerHTML = `<option value="all">모든 종류</option>` + types.map(k => `<option value="${k}">${TYPE[k]} ${DATA.apps.filter(a => a.type === k).length}</option>`).join("");
+  if (!types.includes(state.type)) state.type = "all";
+  tsel.value = state.type;
+  tsel.onchange = () => { state.type = tsel.value; render(); };
 }
 
 function openApp(id) {
@@ -332,7 +344,7 @@ function openApp(id) {
   const s = st(a.status);
   document.getElementById("dlg-title").textContent = a.name;
   document.getElementById("dlg-sub").innerHTML =
-    `${s.icon} ${s.label} · ${esc(a.tool || "-")} · <a href="${esc(a.url)}" target="_blank" rel="noopener">GitHub 저장소 ↗</a>${a.demo ? ` · <a href="${esc(a.demo)}" target="_blank" rel="noopener">데모 ↗</a>` : ""}`;
+    `${s.icon} ${s.label}${a.type ? ` · ${esc(TYPE[a.type] || a.type)}` : ""} · ${esc(a.tool || "-")} · <a href="${esc(a.url)}" target="_blank" rel="noopener">GitHub 저장소 ↗</a>${a.demo ? ` · <a href="${esc(a.demo)}" target="_blank" rel="noopener">데모 ↗</a>` : ""}`;
   const feats = a.featureText.split("\n").filter(l => /^\s*[-*]\s+/.test(l)).map(l => {
     const done = /^\s*[-*]\s+\[[xX]\]/.test(l), open = /^\s*[-*]\s+\[ \]/.test(l);
     const t = l.replace(/^\s*[-*]\s+(\[[ xX]\]\s*)?/, "");
@@ -488,7 +500,7 @@ async function loadLive(token) {
     if (!f || f.type !== "file") return { r };
     // 기록만 추가한 커밋(docs: ... DEVLOG)은 작업 활동으로 세지 않는다
     const commits = ((await gh(`/repos/${r.full_name}/commits?per_page=100`, token)) || [])
-      .filter(c => !/^docs(\([^)]*\))?:.*DEVLOG/.test((c.commit.message || "").split("\n")[0]));
+      .filter(c => !/^(docs(\([^)]*\))?|기타):.*DEVLOG/.test((c.commit.message || "").split("\n")[0]));
     return { r, text: b64utf8(f.content), commits };
   });
   const now = new Date(Date.now() + 9 * 3600e3).toISOString();
@@ -503,7 +515,7 @@ async function loadLive(token) {
     const activity = {};
     for (const c of commits) { const d = kstDate(c.commit.author.date); activity[d] = (activity[d] || 0) + 1; }
     data.apps.push({
-      id: r.name, name: m.name || r.name, summary: m.summary || "", status: m.status || "in-progress", mode: "public",
+      id: r.name, name: m.name || r.name, summary: m.summary || "", status: m.status || "in-progress", type: m.type || "", mode: "public",
       url: r.html_url, private: r.private, tool: m.tool || "", demo: m.demo || "", pushed: commits.length ? kstDate(commits[0].commit.author.date) : kstDate(r.pushed_at),
       stack: Array.isArray(m.stack) ? m.stack : (m.stack ? [m.stack] : []),
       features: checklist(s["핵심 기능"] || ""), next: openItems(s["다음 작업"] || "", 20),
