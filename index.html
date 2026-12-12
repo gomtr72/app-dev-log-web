@@ -15,6 +15,7 @@
     --h0: rgba(255,255,255,0.06); --h1: #2c3170; --h2: #4b4fc4; --h3: #8b7cff; --h4: #d6c8ff;
     --good-text: #6ee7b7;
     --st-prog: #a5b4fc; --st-prog-bg: rgba(129,140,248,0.16); --st-done: #6ee7b7; --st-done-bg: rgba(52,211,153,0.14);
+    --st-test: #67e8f9; --st-test-bg: rgba(34,211,238,0.14);
     --st-pause: #fcd34d; --st-pause-bg: rgba(251,191,36,0.14); --st-idea: #f0abfc; --st-idea-bg: rgba(232,121,249,0.14);
   }
   * { box-sizing: border-box; }
@@ -126,12 +127,13 @@
   .chip.st { font-weight: 600; }
   .chip.st .dot { width: 7px; height: 7px; border-radius: 50%; background: currentColor; display: inline-block; box-shadow: 0 0 8px currentColor; }
   .chip.st-in-progress { background: var(--st-prog-bg); color: var(--st-prog); }
+  .chip.st-testing { background: var(--st-test-bg); color: var(--st-test); }
   .chip.st-done { background: var(--st-done-bg); color: var(--st-done); }
   .chip.st-paused { background: var(--st-pause-bg); color: var(--st-pause); }
   .chip.st-idea { background: var(--st-idea-bg); color: var(--st-idea); }
   .chip.type { background: transparent; box-shadow: inset 0 0 0 1px var(--ring); color: var(--ink-2); }
   .seg .dot { width: 7px; height: 7px; border-radius: 50%; display: inline-block; margin-right: 6px; vertical-align: 1px; }
-  .seg .dot.st-in-progress { background: var(--st-prog); } .seg .dot.st-done { background: var(--st-done); }
+  .seg .dot.st-in-progress { background: var(--st-prog); } .seg .dot.st-testing { background: var(--st-test); } .seg .dot.st-done { background: var(--st-done); }
   .seg .dot.st-paused { background: var(--st-pause); } .seg .dot.st-idea { background: var(--st-idea); }
   .tip { background: #f5f5f7; color: #111; }
 
@@ -245,6 +247,7 @@ const WEB = !DATA; // 데이터가 박혀 있지 않으면 웹 모드: GitHub에
 
 const STATUS = {
   "in-progress": { icon: "🚧", label: "진행 중" },
+  "testing": { icon: "🧪", label: "시험 중" },
   "idea": { icon: "💡", label: "아이디어" },
   "paused": { icon: "⏸️", label: "보류" },
   "done": { icon: "✅", label: "완료" },
@@ -276,9 +279,10 @@ function renderTiles() {
   const commits30 = full.reduce((n, a) => n + Object.entries(a.activity).filter(([d]) => d >= since).reduce((m, [, c]) => m + c, 0), 0);
   const active7 = full.filter(a => lastWork(a) && daysAgo(lastWork(a)) <= 6).length;
   const inprog = DATA.apps.filter(a => a.status === "in-progress").length;
+  const testing = DATA.apps.filter(a => a.status === "testing").length;
   const next = full.reduce((n, a) => n + a.next.length, 0);
   const tiles = [
-    ["기록 중인 앱", DATA.apps.length, `진행 중 ${inprog}개`],
+    ["기록 중인 앱", DATA.apps.length, `진행 중 ${inprog}개${testing ? ` · 시험 중 ${testing}개` : ""}`],
     ["최근 7일 작업한 앱", active7, "커밋 기준"],
     ["최근 30일 커밋", commits30, "모든 앱 합계"],
     ["남은 다음 작업", next, "DEVLOG의 '다음 작업'"],
