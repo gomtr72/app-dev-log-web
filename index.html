@@ -111,6 +111,10 @@
   #setup ol { padding-left: 20px; font-size: 14px; }
   #setup input { width: 100%; font: inherit; font-size: 14px; padding: 8px 10px; border: 1px solid var(--ring); border-radius: 8px; background: var(--surface); color: var(--ink); margin: 6px 0 10px; }
   .err { color: #fca5a5; font-size: 13px; }
+  .warn { font-size: 12.5px; font-weight: 600; color: var(--st-pause); background: var(--st-pause-bg); border-radius: 10px; padding: 6px 10px; }
+  .warn span { font-weight: 400; opacity: .85; }
+  .check { color: var(--st-pause); font-weight: 600; font-size: 12px; }
+  .idea-count { margin-top: 4px; font-size: 12.5px; }
   #loading { text-align: center; color: var(--ink-2); padding: 60px 0; }
   footer { margin-top: 28px; color: var(--ink-2); font-size: 12px; text-align: center; }
 
@@ -319,6 +323,9 @@ function renderHeat(apps) {
     `<table class="data"><thead><tr><th>앱</th><th style="text-align:right">8주 커밋</th><th style="text-align:right">작업한 날</th><th>마지막 작업</th></tr></thead><tbody>${tbl}</tbody></table>`;
 }
 
+// 진행 중인데 핵심 기능이 모두 완료 → 새 기능이 목록에 빠졌을 가능성
+const needsRecheck = a => a.status === "in-progress" && a.features && a.features.total > 0 && a.features.done === a.features.total;
+
 function card(a) {
   const s = st(a.status);
   if (a.mode !== "public") {
@@ -327,14 +334,17 @@ function card(a) {
   const f = a.features, pct = f.total ? Math.round(f.done / f.total * 100) : 0;
   const lw = lastWork(a), stale = lw && daysAgo(lw) > 30;
   const next = a.next.slice(0, 3);
+  const recheck = needsRecheck(a), gap = a.gap && a.gap.count ? a.gap : null;
   return `<article class="card app" tabindex="0" data-open="${esc(a.id)}" aria-label="${esc(a.name)} 상세 보기">
     <div class="top"><h3>${esc(a.name)}</h3><span class="chips">${typeChip(a)}<span class="chip st st-${esc(a.status)}"><i class="dot"></i>${s.label}</span></span></div>
     <p class="summary">${md(a.summary)}</p>
     <div class="meta"><span>도구 <b>${esc(a.tool || "-")}</b></span><span class="${stale ? "stale" : ""}">마지막 작업 <b>${relDay(lw)}</b>${lw ? ` (${lw})` : ""}</span>${a.demo ? `<a href="${esc(a.demo)}" target="_blank" rel="noopener" onclick="event.stopPropagation()">데모 열기 ↗</a>` : ""}</div>
-    ${f.total ? `<div><div class="prog-label"><span>핵심 기능</span><span>${f.done}/${f.total} 완료 · ${pct}%</span></div><div class="bar" role="img" aria-label="핵심 기능 ${f.total}개 중 ${f.done}개 완료"><span style="width:${pct}%"></span></div></div>` : ""}
+    ${gap ? `<div class="warn" title="마지막 DEVLOG 갱신 뒤에 생긴 커밋">⚠ 기록 안 된 커밋 ${gap.count}개 <span>· ${esc(gap.since)}부터</span></div>` : ""}
+    ${f.total ? `<div><div class="prog-label"><span>핵심 기능${recheck ? ` <span class="check" title="진행 중인데 모든 기능이 완료로 표시됨">· 기능 목록 점검 필요</span>` : ""}</span><span>${f.done}/${f.total} 완료 · ${pct}%</span></div><div class="bar" role="img" aria-label="핵심 기능 ${f.total}개 중 ${f.done}개 완료"><span style="width:${pct}%"></span></div></div>` : ""}
     <div><div class="prog-label"><span>다음 작업</span><span>${a.next.length ? `${a.next.length}개` : ""}</span></div>
       ${next.length ? `<ul class="next">${next.map(n => `<li>${md(n)}</li>`).join("")}</ul>` : `<div class="muted">정해진 다음 작업이 없습니다</div>`}
-      ${a.next.length > 3 ? `<div class="muted">외 ${a.next.length - 3}개</div>` : ""}</div>
+      ${a.next.length > 3 ? `<div class="muted">외 ${a.next.length - 3}개</div>` : ""}
+      ${a.ideas && a.ideas.length ? `<div class="muted idea-count">💡 아이디어 ${a.ideas.length}개</div>` : ""}</div>
     ${a.stack.length ? `<div class="chips">${a.stack.map(t => `<span class="chip">${esc(t)}</span>`).join("")}</div>` : ""}
   </article>`;
 }
@@ -393,8 +403,10 @@ function openApp(id) {
     <p style="margin:0" class="summary">${md(a.summary)}</p>
     ${a.stack.length ? `<div class="chips" style="margin-top:10px">${a.stack.map(t => `<span class="chip">${esc(t)}</span>`).join("")}</div>` : ""}
     ${a.purpose.length ? `<h4>목적</h4><ul>${a.purpose.map(p => `<li>${md(p)}</li>`).join("")}</ul>` : ""}
-    ${feats ? `<h4>핵심 기능 <span class="muted">${a.features.done}/${a.features.total} 완료</span></h4><ul class="checklist">${feats}</ul>` : ""}
+    ${a.gap && a.gap.count ? `<div class="warn" style="margin-top:12px">⚠ 마지막 DEVLOG 갱신 뒤에 기록 안 된 커밋이 ${a.gap.count}개 있습니다 (${esc(a.gap.since)}부터). 작업 경과를 보충해 주세요.</div>` : ""}
+    ${feats ? `<h4>핵심 기능 <span class="muted">${a.features.done}/${a.features.total} 완료</span>${needsRecheck(a) ? ` <span class="check">· 진행 중인데 모두 완료로 표시됨 — 새로 만든 기능을 목록에 추가해 주세요</span>` : ""}</h4><ul class="checklist">${feats}</ul>` : ""}
     <h4>다음 작업</h4>${a.next.length ? `<ul>${a.next.map(n => `<li>${md(n)}</li>`).join("")}</ul>` : `<div class="muted">정해진 다음 작업이 없습니다</div>`}
+    ${a.ideas && a.ideas.length ? `<h4>💡 아이디어 <span class="muted">${a.ideas.length}개</span></h4><ul>${a.ideas.map(n => `<li>${md(n)}</li>`).join("")}</ul>` : ""}
     ${log ? `<h4>작업 경과</h4><div class="timeline">${log}</div>` : ""}
     ${a.commits.length ? `<h4>최근 커밋</h4><ul class="commits">${a.commits.map(c => `<li><span class="muted">${c.date}</span> · ${esc(c.msg)}</li>`).join("")}</ul>` : ""}`;
   const dlg = document.getElementById("dlg");
@@ -520,6 +532,13 @@ async function pool(list, n, fn) {
   return out;
 }
 
+// 마지막 DEVLOG 갱신보다 뒤에 생긴 커밋 (aggregate.py의 unrecorded와 같은 기준)
+function unrecorded(commits, devlogAt) {
+  if (!devlogAt) return { count: 0, since: "" };
+  const later = commits.filter(c => new Date(c.commit.author.date) > new Date(devlogAt));
+  return { count: later.length, since: later.length ? kstDate(later[later.length - 1].commit.author.date) : "" };
+}
+
 async function loadLive(token) {
   const me = await gh("/user", token);
   let repos = [];
@@ -539,12 +558,13 @@ async function loadLive(token) {
     // 기록만 추가한 커밋(docs: ... DEVLOG)은 작업 활동으로 세지 않는다
     const commits = ((await gh(`/repos/${r.full_name}/commits?per_page=100`, token)) || [])
       .filter(c => !/^(docs(\([^)]*\))?|기타):.*DEVLOG/.test((c.commit.message || "").split("\n")[0]));
-    return { r, text: b64utf8(f.content), commits };
+    const dl = (await gh(`/repos/${r.full_name}/commits?path=DEVLOG.md&per_page=1`, token)) || [];
+    return { r, text: b64utf8(f.content), commits, devlogAt: dl.length ? dl[0].commit.author.date : "" };
   });
   const now = new Date(Date.now() + 9 * 3600e3).toISOString();
   const data = { generated: `${now.slice(0, 10)} ${now.slice(11, 16)}`, today: now.slice(0, 10), public: false,
                  login: me && me.login, apps: [], unregistered: [] };
-  for (const { r, text, commits } of results) {
+  for (const { r, text, commits, devlogAt } of results) {
     if (text == null) {
       data.unregistered.push({ name: r.name, url: r.html_url, private: r.private, pushed: kstDate(r.pushed_at) });
       continue;
@@ -557,6 +577,7 @@ async function loadLive(token) {
       url: r.html_url, private: r.private, tool: m.tool || "", demo: m.demo || "", pushed: commits.length ? kstDate(commits[0].commit.author.date) : kstDate(r.pushed_at),
       stack: Array.isArray(m.stack) ? m.stack : (m.stack ? [m.stack] : []),
       features: checklist(s["핵심 기능"] || ""), next: openItems(s["다음 작업"] || "", 20),
+      ideas: firstItems(s["아이디어"] || "", 50), gap: unrecorded(commits, devlogAt),
       purpose: firstItems(s["목적"] || "", 10), featureText: s["핵심 기능"] || "",
       log: parseLog(s["작업 경과"] || ""), activity,
       commits: commits.slice(0, 8).map(c => ({ date: kstDate(c.commit.author.date), msg: c.commit.message.split("\n")[0] })),
